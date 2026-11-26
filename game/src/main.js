@@ -201,6 +201,15 @@ const camTarget = new THREE.Vector3();
 const desired = new THREE.Vector3();
 const lookPoint = new THREE.Vector3();
 
+// Closer chase framing for the staged screenshots: at the gameplay distance
+// (21 m back) the plane reads small and the runway shrinks away, so the
+// takeoff and landing shots sit nearer and lower.
+const SHOT_CAM = {
+  takeoff: { back: 20, up: 5.5, look: 22 },
+  landing: { back: 17, up: 5, look: 18 },
+};
+const GAME_CAM = { back: 21, up: 7.2, look: 26 };
+
 function updateCamera(dt) {
   const back = new THREE.Vector3(Math.sin(flight.heading), 0, Math.cos(flight.heading));
   if (screen === 'title' && !shotName) {
@@ -211,12 +220,15 @@ function updateCamera(dt) {
     camera.lookAt(flight.x, flight.y + 1.5, flight.z);
     camera.fov = 55;
   } else {
-    desired.copy(plane.position).addScaledVector(back, 21).add(new THREE.Vector3(0, 7.2, 0));
-    camPos.lerp(desired, Math.min(1, dt * (flight.onGround ? 7 : 3.6)));
+    const cam = SHOT_CAM[shotName] || GAME_CAM;
+    desired.copy(plane.position).addScaledVector(back, cam.back).add(new THREE.Vector3(0, cam.up, 0));
+    // Staged shots snap the camera: the smoothed follow lags ~19 m behind a
+    // fast plane, which shrank the aircraft in the earlier screenshots.
+    camPos.lerp(desired, shotName ? 1 : Math.min(1, dt * (flight.onGround ? 7 : 3.6)));
     camera.position.copy(camPos);
-    lookPoint.copy(plane.position).addScaledVector(back, -26);
+    lookPoint.copy(plane.position).addScaledVector(back, -cam.look);
     lookPoint.y += 2.2;
-    camTarget.lerp(lookPoint, Math.min(1, dt * 6));
+    camTarget.lerp(lookPoint, shotName ? 1 : Math.min(1, dt * 6));
     camera.lookAt(camTarget);
     camera.fov = 60 + Math.min(16, flight.speed * 0.17);
   }
@@ -278,8 +290,9 @@ if (shotName) {
   plane.updateMatrixWorld();
   // Settle the chase camera directly behind the staged plane.
   const back = new THREE.Vector3(Math.sin(flight.heading), 0, Math.cos(flight.heading));
-  camPos.copy(plane.position).addScaledVector(back, 21).add(new THREE.Vector3(0, 7.2, 0));
-  camTarget.copy(plane.position).addScaledVector(back, -26);
+  const cam = SHOT_CAM[shotName] || GAME_CAM;
+  camPos.copy(plane.position).addScaledVector(back, cam.back).add(new THREE.Vector3(0, cam.up, 0));
+  camTarget.copy(plane.position).addScaledVector(back, -cam.look);
   statusEl.textContent = `GatotKaca Air Rally staged shot: ${shotName}`;
 }
 

@@ -39,10 +39,15 @@ export function buildWeather(scene, seed, modeName) {
   sun.position.set(mode.sunPos[0], mode.sunPos[1], mode.sunPos[2]);
   sun.lookAt(0, 120, 0);
   group.add(sun);
-  const halo = new THREE.Mesh(new THREE.CircleGeometry(280, 24), new THREE.MeshBasicMaterial({ color: mode.sun, transparent: true, opacity: 0.15, fog: false, depthWrite: false }));
+  const halo = new THREE.Mesh(new THREE.CircleGeometry(300, 24), new THREE.MeshBasicMaterial({ color: mode.sun, transparent: true, opacity: 0.2, fog: false, depthWrite: false }));
   halo.position.copy(sun.position).multiplyScalar(1.01);
   halo.lookAt(0, 120, 0);
   group.add(halo);
+  // Wide outer glow so the low sun blooms over the horizon in still frames.
+  const glow = new THREE.Mesh(new THREE.CircleGeometry(560, 24), new THREE.MeshBasicMaterial({ color: mode.sun, transparent: true, opacity: 0.07, fog: false, depthWrite: false }));
+  glow.position.copy(sun.position).multiplyScalar(1.02);
+  glow.lookAt(0, 120, 0);
+  group.add(glow);
 
   const dir = new THREE.DirectionalLight(mode.sun, 2.5);
   dir.position.set(mode.sunPos[0] * 0.4, mode.sunPos[1], mode.sunPos[2] * 0.4);
@@ -61,24 +66,37 @@ export function buildWeather(scene, seed, modeName) {
   scene.fog = new THREE.Fog(mode.fog, mode.fogNear, mode.fogFar);
   scene.background = new THREE.Color(mode.horizon);
 
-  // Clouds: clusters of flattened white spheres, drifting very slowly.
+  // Clouds: big soft clusters of overlapping flattened spheres. They use
+  // UNLIT materials on purpose — a lit low-poly sphere shades its underside
+  // grey-brown and reads as a floating rock in a still frame, while a flat
+  // white / warm-cream (golden) or pink-orange (dusk) cluster reads
+  // unmistakably as a cloud. Fewer clusters, but larger and higher.
   const clouds = new THREE.Group();
-  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 1, transparent: true, opacity: 0.92 });
-  const warmMat = new THREE.MeshStandardMaterial({ color: 0xffd9b8, flatShading: true, roughness: 1, transparent: true, opacity: 0.9 });
+  const palette = modeName === 'dusk'
+    ? [0xffc4a0, 0xffa87e, 0xffd9bd]
+    : [0xffffff, 0xfff7ea, 0xffe9cd];
+  const cloudMats = palette.map((colour, i) => new THREE.MeshBasicMaterial({
+    color: colour, transparent: true, opacity: 0.96 - i * 0.03,
+  }));
   const rand = createSeededRandom(seed * 31 + 7);
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 15; i++) {
     const cluster = new THREE.Group();
-    const puffs = 3 + Math.floor(rand() * 3);
+    const puffs = 5 + Math.floor(rand() * 3);
     for (let p = 0; p < puffs; p++) {
-      const r = 26 + rand() * 46;
-      const puff = new THREE.Mesh(new THREE.SphereGeometry(r, 7, 6), rand() > 0.5 ? cloudMat : warmMat);
-      puff.position.set((rand() - 0.5) * 90, (rand() - 0.5) * 14, (rand() - 0.5) * 50);
-      puff.scale.y = 0.42;
+      const isCore = p === 0;
+      const r = isCore ? 52 + rand() * 34 : 30 + rand() * 40;
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 9), cloudMats[Math.floor(rand() * cloudMats.length)]);
+      puff.position.set(
+        isCore ? 0 : (rand() - 0.5) * 120,
+        isCore ? 4 : (rand() - 0.5) * 22,
+        isCore ? 0 : (rand() - 0.5) * 56,
+      );
+      puff.scale.y = 0.38;
       cluster.add(puff);
     }
     const angle = rand() * Math.PI * 2;
-    const dist = 500 + rand() * 2400;
-    cluster.position.set(Math.cos(angle) * dist, 300 + rand() * 320, Math.sin(angle) * dist);
+    const dist = 600 + rand() * 2200;
+    cluster.position.set(Math.cos(angle) * dist, 400 + rand() * 300, Math.sin(angle) * dist);
     clouds.add(cluster);
   }
   group.add(clouds);

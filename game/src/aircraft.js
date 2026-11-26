@@ -67,7 +67,7 @@ export function buildAircraft() {
   group.add(prop);
   const blurDisc = new THREE.Mesh(
     new THREE.CircleGeometry(2.35, 24),
-    new THREE.MeshBasicMaterial({ color: 0xdfe8ec, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: 0x33241a, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }),
   );
   blurDisc.position.z = -5.88;
   group.add(blurDisc);
@@ -160,7 +160,7 @@ export function updateAircraftVisual(plane, state, dt, groundY) {
   plane.rotateZ(-state.roll);
   const prop = plane.userData.prop;
   if (prop) prop.rotation.z += dt * (4 + state.throttle * 55);
-  if (plane.userData.blurDisc) plane.userData.blurDisc.material.opacity = 0.05 + state.throttle * 0.14;
+  if (plane.userData.blurDisc) plane.userData.blurDisc.material.opacity = 0.03 + state.throttle * 0.07;
   if (plane.userData.gear) plane.userData.gear.visible = state.gearDown;
   const blob = plane.userData.blob;
   if (blob) {

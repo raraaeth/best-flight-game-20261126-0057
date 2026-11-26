@@ -136,7 +136,9 @@ function updateObjectiveMarker(el, flight, objective) {
   while (rel > Math.PI) rel -= Math.PI * 2;
   while (rel < -Math.PI) rel += Math.PI * 2;
   box.style.display = 'block';
-  const pct = 50 + Math.max(-38, Math.min(38, rel * 32));
+  // Clamp the marker into the central band of the screen: at the old ±38%
+  // swing it landed on top of the SPD / ALT instrument panels at the edges.
+  const pct = 50 + Math.max(-19, Math.min(19, rel * 32));
   box.style.left = pct + '%';
   box.style.top = objective.y > flight.y + 30 ? '16%' : objective.y < flight.y - 30 ? '30%' : '21%';
   el['hud-objective-arrow'].style.transform = `rotate(${rel * 57.3}deg)`;

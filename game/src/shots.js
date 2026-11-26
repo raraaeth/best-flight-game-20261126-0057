@@ -66,7 +66,10 @@ export function stageShot(name, flight, ringState) {
   if (name === 'landing') {
     const mission = startMission(createMissionState('leg1'), flight);
     mission.checkpointReached = true;
-    flight.x = RUNWAY.x + 4; flight.z = RUNWAY.zNear + 320; flight.y = RUNWAY.y + 50;
+    flight.x = RUNWAY.x + 4; flight.z = RUNWAY.zNear + 235;
+    // ~60 ft above the LOCAL ground: the beach south of the strip sits well
+    // above runway elevation, so a runway-relative height would bury the plane.
+    flight.y = groundAt(flight.x, flight.z) + 18.5;
     flight.speed = 29; flight.throttle = 0.28; flight.fuel = 0.44;
     flight.onGround = false; flight.airborne = true;
     flight.gearDown = true; flight.flaps = 1;
@@ -81,7 +84,9 @@ export function stageShot(name, flight, ringState) {
   const mission = startMission(createMissionState('leg1'), flight);
   placeOnRunway(flight, RUNWAY);
   flight.fuel = MISSIONS.leg1.fuel;
-  runTakeoffAutopilot(flight, 10.5);
+  // Stage the moment just after liftoff: still low over the beach runway,
+  // so the strip, the coastline and the sea stay in the frame below.
+  runTakeoffAutopilot(flight, 4.6);
   if (flight.crashed || !flight.airborne) {
     // Fallback pose, still produced by the sim: rolling fast, nose rising.
     placeOnRunway(flight, RUNWAY);
