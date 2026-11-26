@@ -48,7 +48,7 @@ export function stageShot(name, flight, ringState) {
     }
     flight.roll = 0.78; // hold the photogenic 45-degree bank for the frame
     mission.ringsPassed = 6;
-    return { mission, sky: 'golden', banner: MISSIONS.leg2.banner, centre: 'RING 07/15 — BANK LEFT, HOLD THE LINE', showRings: true };
+    return { mission, sky: 'midday', banner: MISSIONS.leg2.banner, centre: 'RING 07/15 — BANK LEFT, HOLD THE LINE', showRings: true };
   }
   if (name === 'pass') {
     const mission = startMission(createMissionState('leg3'), flight);
@@ -93,5 +93,5 @@ export function stageShot(name, flight, ringState) {
     runTakeoffAutopilot(flight, 5.2);
   }
   flight.gearDown = true;
-  return { mission, sky: 'golden', banner: MISSIONS.leg1.banner, centre: '', showRings: false };
+  return { mission, sky: 'morning', banner: MISSIONS.leg1.banner, centre: '', showRings: false };
 }

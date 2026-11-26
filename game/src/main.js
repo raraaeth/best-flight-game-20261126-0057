@@ -36,11 +36,20 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 16 / 10, 0.5, 9000);
 
 function skyModeFor(name, missionId) {
-  if (name === 'pass' || missionId === 'leg3') return 'dusk';
+  // Each staged shot gets its own light: morning takeoff, bright midday
+  // rings, dusk cargo pass, golden final approach — one anime palette family.
+  if (name === 'takeoff') return 'morning';
+  if (name === 'rings') return 'midday';
+  if (name === 'pass') return 'dusk';
+  if (name === 'landing') return 'golden';
+  if (missionId === 'leg1') return 'morning';
+  if (missionId === 'leg2') return 'midday';
+  if (missionId === 'leg3') return 'dusk';
   return 'golden';
 }
 
-let weather = buildWeather(scene, seed, skyModeFor(shotName, 'free'));
+let skyMode = skyModeFor(shotName, 'free');
+let weather = buildWeather(scene, seed, skyMode);
 buildTerrain(scene, seed);
 const plane = buildAircraft();
 scene.add(plane);
@@ -205,10 +214,12 @@ const lookPoint = new THREE.Vector3();
 // (21 m back) the plane reads small and the runway shrinks away, so the
 // takeoff and landing shots sit nearer and lower.
 const SHOT_CAM = {
-  takeoff: { back: 20, up: 5.5, look: 22 },
-  landing: { back: 17, up: 5, look: 18 },
+  takeoff: { back: 20, up: 5.5, look: 22, side: 4.5 },
+  rings: { back: 21, up: 7.2, look: 26, side: -5.5 },
+  pass: { back: 20.5, up: 6, look: 26, side: -6.5 },
+  landing: { back: 17, up: 5, look: 18, side: 4 },
 };
-const GAME_CAM = { back: 21, up: 7.2, look: 26 };
+const GAME_CAM = { back: 21, up: 7.2, look: 26, side: 0 };
 
 function updateCamera(dt) {
   const back = new THREE.Vector3(Math.sin(flight.heading), 0, Math.cos(flight.heading));
@@ -221,7 +232,8 @@ function updateCamera(dt) {
     camera.fov = 55;
   } else {
     const cam = SHOT_CAM[shotName] || GAME_CAM;
-    desired.copy(plane.position).addScaledVector(back, cam.back).add(new THREE.Vector3(0, cam.up, 0));
+    const right = new THREE.Vector3(back.z, 0, -back.x);
+    desired.copy(plane.position).addScaledVector(back, cam.back).addScaledVector(right, cam.side || 0).add(new THREE.Vector3(0, cam.up, 0));
     // Staged shots snap the camera: the smoothed follow lags ~19 m behind a
     // fast plane, which shrank the aircraft in the earlier screenshots.
     camPos.lerp(desired, shotName ? 1 : Math.min(1, dt * (flight.onGround ? 7 : 3.6)));
@@ -278,9 +290,10 @@ if (shotName) {
   const staged = stageShot(shotName, flight, ringState);
   mission = staged.mission;
   ringState.group.visible = staged.showRings;
-  if (staged.sky === 'dusk') {
+  if (staged.sky && staged.sky !== skyMode) {
     scene.remove(weather);
-    weather = buildWeather(scene, seed, 'dusk');
+    skyMode = staged.sky;
+    weather = buildWeather(scene, seed, skyMode);
   }
   screen = 'playing';
   titleEl.style.display = 'none';
@@ -291,7 +304,8 @@ if (shotName) {
   // Settle the chase camera directly behind the staged plane.
   const back = new THREE.Vector3(Math.sin(flight.heading), 0, Math.cos(flight.heading));
   const cam = SHOT_CAM[shotName] || GAME_CAM;
-  camPos.copy(plane.position).addScaledVector(back, cam.back).add(new THREE.Vector3(0, cam.up, 0));
+  const right = new THREE.Vector3(back.z, 0, -back.x);
+  camPos.copy(plane.position).addScaledVector(back, cam.back).addScaledVector(right, cam.side || 0).add(new THREE.Vector3(0, cam.up, 0));
   camTarget.copy(plane.position).addScaledVector(back, -cam.look);
   statusEl.textContent = `GatotKaca Air Rally staged shot: ${shotName}`;
 }

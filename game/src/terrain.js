@@ -134,6 +134,23 @@ export function buildTerrain(scene, seed) {
   sea.position.y = SEA_LEVEL + 0.4;
   group.add(sea);
 
+  // Turquoise reef shallows: translucent aqua aprons floating just over the
+  // sea around the main island and each islet, so the coast reads tropical.
+  const reefMat = new THREE.MeshBasicMaterial({ color: 0x2fd4c4, transparent: true, opacity: 0.34, depthWrite: false });
+  const reef = new THREE.Mesh(new THREE.CircleGeometry(2080, 40).rotateX(-Math.PI / 2), reefMat);
+  reef.scale.set(1.05, 1, 0.97);
+  reef.position.y = 0.47;
+  group.add(reef);
+  const reef2 = new THREE.Mesh(new THREE.CircleGeometry(1830, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7fe8d8, transparent: true, opacity: 0.3, depthWrite: false }));
+  reef2.scale.set(1.05, 1, 0.97);
+  reef2.position.y = 0.49;
+  group.add(reef2);
+  // Pale sand apron peeking out at the waterline.
+  const apron = new THREE.Mesh(new THREE.RingGeometry(1560, 1960, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf0dfa8, transparent: true, opacity: 0.55, depthWrite: false }));
+  apron.scale.set(1.05, 1, 0.97);
+  apron.position.y = 0.52;
+  group.add(apron);
+
   // Secondary islets so the horizon reads as an archipelago.
   const isletMat = new THREE.MeshStandardMaterial({ color: 0x2e7d46, flatShading: true, roughness: 1 });
   const sandMat = new THREE.MeshStandardMaterial({ color: 0xe8d493, flatShading: true, roughness: 1 });
@@ -145,7 +162,13 @@ export function buildTerrain(scene, seed) {
     const ring = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.12, r * 1.2, 3, 7), sandMat);
     ring.position.set(ix, 0.6, iz);
     group.add(ring);
+    const isletReef = new THREE.Mesh(new THREE.CircleGeometry(r * 1.55, 24).rotateX(-Math.PI / 2), reefMat);
+    isletReef.position.set(ix, 0.47, iz);
+    group.add(isletReef);
   }
+
+  buildHarbor(group, seed);
+  buildLighthouse(group);
 
   // Runway: dark strip, white threshold marks, centreline dashes, edge lights.
   const rw = new THREE.Group();
@@ -180,9 +203,127 @@ export function buildTerrain(scene, seed) {
   }
   group.add(rw);
 
+  // Windsock beside the threshold: pole plus an orange-and-white cone.
+  const sock = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 10, 6), new THREE.MeshStandardMaterial({ color: 0xd8dde2, flatShading: true }));
+  pole.position.y = 5;
+  sock.add(pole);
+  const sockOrange = new THREE.Mesh(new THREE.ConeGeometry(1.5, 4.6, 8).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xe86a1d, flatShading: true }));
+  sockOrange.position.set(2.6, 9.4, 0);
+  sock.add(sockOrange);
+  const sockWhite = new THREE.Mesh(new THREE.ConeGeometry(1.02, 2.2, 8).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xf5f2ea, flatShading: true }));
+  sockWhite.position.set(6, 9.4, 0);
+  sock.add(sockWhite);
+  sock.position.set(RUNWAY.x + 30, RUNWAY.y, RUNWAY.zNear - 26);
+  sock.rotation.y = 0.7;
+  group.add(sock);
+
   scatterVegetation(group, seed);
   scene.add(group);
   return group;
+}
+
+function wakeTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = 64; cv.height = 128;
+  const ctx = cv.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 128);
+  g.addColorStop(0, 'rgba(255,255,255,0.85)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(28, 0); ctx.lineTo(36, 0); ctx.lineTo(62, 128); ctx.lineTo(2, 128);
+  ctx.closePath(); ctx.fill();
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const HULL_COLOURS = [0xc93a1e, 0x1d6fb8, 0xe8e3d5, 0x2e8b6e, 0xe8a11d];
+
+function buildBoat(rand, wakeTex) {
+  const boat = new THREE.Group();
+  const hullMat = new THREE.MeshStandardMaterial({ color: HULL_COLOURS[Math.floor(rand() * HULL_COLOURS.length)], flatShading: true, roughness: 0.7 });
+  const hull = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 0.9, 11, 4, 1), hullMat);
+  hull.rotation.set(Math.PI / 2, 0, Math.PI / 4);
+  hull.scale.set(1, 1, 0.55);
+  hull.position.y = 0.9;
+  boat.add(hull);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 9, 5), new THREE.MeshStandardMaterial({ color: 0x7a5a38 }));
+  mast.position.y = 5.4;
+  boat.add(mast);
+  const sailShape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(0, 7.6), new THREE.Vector2(4.6, 0.6)]);
+  const sail = new THREE.Mesh(new THREE.ShapeGeometry(sailShape), new THREE.MeshBasicMaterial({ color: 0xfffaf0, side: THREE.DoubleSide }));
+  sail.position.set(0.25, 1.8, 0);
+  boat.add(sail);
+  const wake = new THREE.Mesh(new THREE.PlaneGeometry(13, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: wakeTex, transparent: true, opacity: 0.5, depthWrite: false }));
+  wake.position.set(0, 0.56, 37);
+  boat.add(wake);
+  return boat;
+}
+
+function buildHarbor(group, seed) {
+  const rand = createSeededRandom(seed * 104729 + 5);
+  const wakeTex = wakeTexture();
+  // Wooden pier reaching into the south bay, fishing boats moored alongside.
+  const pierMat = new THREE.MeshStandardMaterial({ color: 0x8a6844, flatShading: true, roughness: 1 });
+  const pier = new THREE.Mesh(new THREE.BoxGeometry(7, 1.2, 170), pierMat);
+  pier.position.set(250, 1.1, 1795);
+  group.add(pier);
+  for (let i = 0; i < 6; i++) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 3.4, 5), pierMat);
+    post.position.set(250 + (i % 2 ? 3 : -3), 0.2, 1730 + Math.floor(i / 2) * 62);
+    group.add(post);
+  }
+  const moored = [[232, 1760, 0.2], [270, 1835, -0.15]];
+  for (const [bx, bz, ry] of moored) {
+    const boat = buildBoat(rand, wakeTex);
+    boat.position.set(bx, 0.35, bz);
+    boat.rotation.y = ry;
+    boat.children[boat.children.length - 1].visible = false; // moored: no wake
+    group.add(boat);
+  }
+  // Sailing boats offshore on every side of the island, wakes trailing.
+  const sailors = [[350, -2050, 1.2], [-2050, -350, 2.6], [-1250, 1820, -0.7], [560, 2080, 2.2], [2120, 620, -1.9], [-700, -2150, 0.4]];
+  for (const [bx, bz, ry] of sailors) {
+    const boat = buildBoat(rand, wakeTex);
+    boat.position.set(bx, 0.35, bz);
+    boat.rotation.y = ry;
+    group.add(boat);
+  }
+}
+
+function buildLighthouse(group) {
+  // Red-and-white lighthouse on a rock islet north of the runway, square in
+  // the takeoff and landing sightlines.
+  const g = new THREE.Group();
+  const rock = new THREE.Mesh(new THREE.ConeGeometry(46, 22, 7), new THREE.MeshStandardMaterial({ color: 0x5a5f66, flatShading: true, roughness: 1 }));
+  rock.position.y = 4;
+  g.add(rock);
+  const white = new THREE.MeshStandardMaterial({ color: 0xf5f2ea, flatShading: true });
+  const red = new THREE.MeshStandardMaterial({ color: 0xc93a1e, flatShading: true });
+  const bands = [[7, white], [7, red], [7, white], [7, red]];
+  let y = 13;
+  for (const [hh, mat] of bands) {
+    const seg = new THREE.Mesh(new THREE.CylinderGeometry(4.6 - (y - 13) * 0.09, 5 - (y - 13) * 0.09, hh, 10), mat);
+    seg.position.y = y + hh / 2;
+    g.add(seg);
+    y += hh;
+  }
+  const lampRoom = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.1, 3.6, 8), new THREE.MeshStandardMaterial({ color: 0x23272e, flatShading: true }));
+  lampRoom.position.y = y + 1.8;
+  g.add(lampRoom);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(1.9, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff0ae }));
+  lamp.position.y = y + 1.8;
+  g.add(lamp);
+  const halo = new THREE.Mesh(new THREE.SphereGeometry(5.4, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.22, depthWrite: false }));
+  halo.position.y = y + 1.8;
+  g.add(halo);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(4, 3.2, 8), red);
+  cap.position.y = y + 5.2;
+  g.add(cap);
+  g.position.set(-430, 0, -2080);
+  group.add(g);
 }
 
 function scatterVegetation(group, seed) {
@@ -208,22 +349,55 @@ function scatterVegetation(group, seed) {
   canopy.castShadow = true;
   group.add(trunks, canopy);
 
-  // Village houses near the beach: white walls, terracotta roofs.
-  const houseCount = 26;
-  const walls = new THREE.InstancedMesh(new THREE.BoxGeometry(11, 6, 9), new THREE.MeshStandardMaterial({ color: 0xf3ead8, flatShading: true }), houseCount);
-  const roofs = new THREE.InstancedMesh(new THREE.ConeGeometry(9.4, 4.6, 4), new THREE.MeshStandardMaterial({ color: 0xb4502e, flatShading: true }), houseCount);
+  // Village houses: cream walls and a cheerful mix of coloured roofs, in two
+  // clusters — inland of the runway and down by the harbour.
+  const houseCount = 44;
+  const walls = new THREE.InstancedMesh(new THREE.BoxGeometry(11, 6, 9), new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true }), houseCount);
+  const roofs = new THREE.InstancedMesh(new THREE.ConeGeometry(9.4, 4.6, 4), new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true }), houseCount);
+  const roofPalette = [0xb4502e, 0xc93a1e, 0x1d7a8c, 0x2e6fb8, 0xe8a11d, 0x7a4a9e, 0x3f9e58].map((hex) => new THREE.Color(hex));
+  const wallPalette = [0xf3ead8, 0xf7e3c2, 0xe8f0f2, 0xf2d8d0].map((hex) => new THREE.Color(hex));
   let hp = 0; guard = 0;
-  while (hp < houseCount && guard++ < 3000) {
-    const x = -260 + rand() * 520, z = 380 + rand() * 260;
+  while (hp < houseCount && guard++ < 5000) {
+    const harbourSide = hp >= 24;
+    const x = harbourSide ? 120 + rand() * 330 : -260 + rand() * 520;
+    const z = harbourSide ? 1420 + rand() * 230 : 380 + rand() * 260;
     const h = terrainHeightAt(x, z);
     if (h < 2.6 || h > 26 || isOnRunway(x, z)) continue;
     const rot = rand() * Math.PI;
     m.makeRotationY(rot).setPosition(x, h + 3, z);
     walls.setMatrixAt(hp, m);
+    walls.setColorAt(hp, wallPalette[Math.floor(rand() * wallPalette.length)]);
     m.makeRotationY(rot + Math.PI / 4).setPosition(x, h + 8.2, z);
     roofs.setMatrixAt(hp, m);
+    roofs.setColorAt(hp, roofPalette[Math.floor(rand() * roofPalette.length)]);
     hp++;
   }
   walls.count = hp; roofs.count = hp;
   group.add(walls, roofs);
+
+  // Palm clusters along the beaches: tilted trunks, broad soft crowns.
+  const palmCount = 84;
+  const palmTrunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.45, 0.8, 11, 5), new THREE.MeshStandardMaterial({ color: 0x8a6a44, flatShading: true }), palmCount);
+  const palmCrowns = new THREE.InstancedMesh(new THREE.SphereGeometry(6.4, 8, 6), new THREE.MeshStandardMaterial({ color: 0x2e9e4f, flatShading: true, roughness: 1 }), palmCount);
+  const q = new THREE.Quaternion(), eu = new THREE.Euler(), sc = new THREE.Vector3(), pv = new THREE.Vector3();
+  let pp = 0; guard = 0;
+  while (pp < palmCount && guard++ < 6000) {
+    const a = rand() * Math.PI * 2;
+    const r = 1380 + rand() * 330;
+    const x = Math.cos(a) * r * 1.05, z = Math.sin(a) * r * 0.97;
+    const h = terrainHeightAt(x, z);
+    if (h < 2.4 || h > 14 || isOnRunway(x, z)) continue;
+    const tilt = (rand() - 0.5) * 0.34, s = 0.8 + rand() * 0.55;
+    eu.set(tilt, rand() * Math.PI, tilt * 0.6); q.setFromEuler(eu);
+    sc.set(s, s, s); pv.set(x, h + 5 * s, z);
+    m.compose(pv, q, sc);
+    palmTrunks.setMatrixAt(pp, m);
+    pv.set(x + Math.sin(tilt) * 4 * s, h + 10.6 * s, z);
+    sc.set(s, s * 0.36, s);
+    m.compose(pv, q, sc);
+    palmCrowns.setMatrixAt(pp, m);
+    pp++;
+  }
+  palmTrunks.count = pp; palmCrowns.count = pp;
+  group.add(palmTrunks, palmCrowns);
 }

@@ -42,8 +42,12 @@ export function createRings(scene, course) {
     const inner = new THREE.Mesh(new THREE.CircleGeometry(15.4, 28), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false }));
     inner.position.copy(mesh.position);
     inner.quaternion.copy(mesh.quaternion);
-    group.add(mesh, inner);
-    return { point: p, mesh, inner, passed: false };
+    // Soft bloom halo, lit only on the next ring so the target glows.
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(17, 4.2, 8, 28), new THREE.MeshBasicMaterial({ color: 0xffcf3f, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+    halo.position.copy(mesh.position);
+    halo.quaternion.copy(mesh.quaternion);
+    group.add(mesh, inner, halo);
+    return { point: p, mesh, inner, halo, passed: false };
   });
   scene.add(group);
   return { group, rings, nextIndex: 0, passedCount: 0 };
@@ -53,10 +57,12 @@ export function updateRings(ringState, planePos, elapsed) {
   let justPassed = false;
   for (let i = 0; i < ringState.rings.length; i++) {
     const ring = ringState.rings[i];
-    if (ring.passed) { ring.mesh.visible = false; ring.inner.visible = false; continue; }
+    if (ring.passed) { ring.mesh.visible = false; ring.inner.visible = false; ring.halo.visible = false; continue; }
     const isNext = i === ringState.nextIndex;
     ring.mesh.material.color.setHex(isNext ? 0xffcf3f : 0x2ee6c8);
     ring.mesh.material.opacity = isNext ? 0.92 + Math.sin(elapsed * 5) * 0.08 : 0.5;
+    ring.halo.visible = isNext;
+    if (isNext) ring.halo.material.opacity = 0.13 + Math.sin(elapsed * 5) * 0.04;
     const scale = isNext ? 1 + Math.sin(elapsed * 3) * 0.03 : 1;
     ring.mesh.scale.setScalar(scale);
   }
