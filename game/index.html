@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GatotKaca Air Rally</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1a2f45; font-family: "Segoe UI", Arial, sans-serif; }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; color: #fff; }
+  #hud-banner {
+    position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+    background: rgba(120, 30, 8, 0.82); border: 2px solid #ffd23f; border-radius: 8px;
+    padding: 6px 22px; font-size: 27px; font-weight: 800; letter-spacing: 2px; display: none;
+    text-shadow: 0 2px 3px rgba(0,0,0,0.6); white-space: nowrap;
+  }
+  #hud-top-left {
+    position: absolute; top: 10px; left: 12px; background: rgba(6, 24, 34, 0.66);
+    border: 1px solid rgba(255,255,255,0.35); border-radius: 8px; padding: 7px 12px; min-width: 168px;
+  }
+  #hud-mission { font-size: 19px; font-weight: 800; letter-spacing: 1px; color: #ffd23f; }
+  #hud-timer { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #hud-rings { font-size: 21px; font-weight: 800; color: #2ee6c8; }
+  .hud-label { font-size: 12px; letter-spacing: 2px; color: #bfe3f2; font-weight: 700; }
+  .hud-panel {
+    position: absolute; top: 34%; background: rgba(6, 24, 34, 0.66);
+    border: 1px solid rgba(255,255,255,0.35); border-radius: 10px; padding: 8px 14px; text-align: center; min-width: 108px;
+  }
+  #hud-left { left: 12px; }
+  #hud-right { right: 12px; }
+  .hud-big { font-size: 52px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 0 2px 4px rgba(0,0,0,0.7); }
+  .hud-mid { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .hud-tape { font-size: 13px; color: #9fd8ef; margin: 3px 0 6px; white-space: nowrap; }
+  .hud-bar { height: 12px; background: rgba(255,255,255,0.18); border-radius: 6px; overflow: hidden; margin: 3px 0 5px; }
+  .hud-bar > div { height: 100%; width: 100%; background: #39d353; transition: width 0.15s linear; }
+  #hud-thr-fill { background: #ffb02e; }
+  #hud-hull-fill { background: #4fc3f7; }
+  #hud-bottom {
+    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: flex-end; gap: 18px;
+    background: rgba(6, 24, 34, 0.66); border: 1px solid rgba(255,255,255,0.35);
+    border-radius: 12px; padding: 8px 16px;
+  }
+  #hud-attitude { width: 118px; height: 118px; }
+  #hud-compass { text-align: center; min-width: 190px; }
+  #hud-compass-strip { font-size: 17px; letter-spacing: 2px; color: #bfe3f2; white-space: nowrap; }
+  #hud-hdg { font-size: 33px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  #hud-gauges { min-width: 170px; }
+  #hud-fuel-text { font-size: 19px; font-weight: 800; }
+  #hud-gear { font-size: 15px; font-weight: 700; color: #ffd23f; margin-top: 2px; }
+  #hud-warn { font-size: 19px; font-weight: 800; color: #ff5147; min-height: 22px; }
+  #hud-objective { position: absolute; transform: translateX(-50%); text-align: center; display: none; }
+  #hud-objective-arrow { font-size: 30px; color: #ffd23f; text-shadow: 0 0 8px rgba(255,210,63,0.9); }
+  #hud-objective-dist { font-size: 16px; font-weight: 800; background: rgba(6,24,34,0.7); border-radius: 5px; padding: 1px 7px; }
+  #hud-centre-msg {
+    position: absolute; top: 15%; left: 50%; transform: translateX(-50%);
+    font-size: 24px; font-weight: 800; letter-spacing: 1px; color: #fff;
+    background: rgba(6, 24, 34, 0.72); border: 1px solid #ffd23f; border-radius: 8px;
+    padding: 6px 18px; display: none; white-space: nowrap; text-shadow: 0 2px 3px rgba(0,0,0,0.6);
+  }
+  /* ---------- Screens ---------- */
+  .screen {
+    position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(8, 20, 32, 0.62); color: #fff; text-align: center; z-index: 5;
+  }
+  .screen h1 { font-size: 54px; margin: 0 0 4px; letter-spacing: 2px; color: #ffd23f; text-shadow: 0 3px 8px rgba(0,0,0,0.8); }
+  .screen h2 { font-size: 21px; font-weight: 600; margin: 0 0 16px; color: #ffe9c9; }
+  .screen p { max-width: 620px; font-size: 16px; line-height: 1.45; margin: 4px 20px; }
+  .screen .controls { font-size: 15px; color: #bfe3f2; }
+  .mission-buttons { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin: 14px 0 6px; }
+  .mission-buttons button {
+    pointer-events: auto; cursor: pointer; font-size: 17px; font-weight: 800; letter-spacing: 0.5px;
+    color: #1a1005; background: linear-gradient(180deg, #ffd23f, #f59e0b); border: 2px solid #fff3c4;
+    border-radius: 9px; padding: 10px 16px;
+  }
+  .mission-buttons button:hover { filter: brightness(1.1); }
+  #result-text { font-size: 21px; line-height: 1.55; }
+  #result-text .small { font-size: 15px; color: #bfe3f2; }
+  #pause-screen, #result-screen { display: none; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+</head>
+<body>
+<canvas id="gl" aria-label="GatotKaca Air Rally: 3D flight over a golden-hour archipelago"></canvas>
+<div id="hud"></div>
+
+<div id="title-screen" class="screen">
+  <h1>GATOTKACA AIR RALLY</h1>
+  <h2>Golden-hour island flying · volcano, river terraces &amp; one beach runway</h2>
+  <p>Take off from the sand, round the volcano, thread fifteen glowing rings down the river,
+     then bring the medicine cargo home over the dusk pass — all before the fuel gauge wins.</p>
+  <div class="mission-buttons">
+    <button data-mission="leg1">1 · LEG 1 — ISLAND HOP</button>
+    <button data-mission="leg2">2 · LEG 2 — RING RALLY</button>
+    <button data-mission="leg3">3 · LEG 3 — CARGO RUN</button>
+    <button data-mission="free">0 · FREE FLIGHT</button>
+  </div>
+  <p class="controls">
+    STEER Arrow Keys / WASD (↓ pull up · ↑ push down · ← → bank) &nbsp;·&nbsp; THROTTLE Shift up / Ctrl down<br>
+    G landing gear · F flaps · P pause · R restart leg · Enter starts Leg 1
+  </p>
+</div>
+
+<div id="pause-screen" class="screen">
+  <h1>PAUSED</h1>
+  <p>GatotKaca Air Rally is holding pattern. Press P to fly on.</p>
+</div>
+
+<div id="result-screen" class="screen">
+  <h1>RESULT</h1>
+  <p id="result-text"></p>
+</div>
+
+<p id="status" role="status" aria-live="polite">GatotKaca Air Rally. Choose a leg to start flying.</p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
