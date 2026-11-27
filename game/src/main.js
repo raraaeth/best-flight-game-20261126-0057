@@ -3,7 +3,7 @@
 // beach runway, hop the island, thread the rings, run the cargo leg home.
 
 import * as THREE from 'three';
-import { buildTerrain, terrainHeightAt, RUNWAY } from './terrain.js';
+import { buildTerrain, terrainHeightAt, RUNWAY, VOLCANO } from './terrain.js';
 import { buildAircraft, updateAircraftVisual } from './aircraft.js';
 import { buildWeather, updateWeather } from './weather.js';
 import { createFlightState, placeOnRunway, stepFlight } from './flight-model.js';
@@ -206,6 +206,21 @@ function objectivePoint() {
   return { x: RUNWAY.x, y: RUNWAY.y + 4, z: (RUNWAY.zNear + RUNWAY.zFar) / 2 };
 }
 
+// Radar contacts for the HUD scope: the volcano as a terrain return, the
+// ring course while it is on show, otherwise the current objective point.
+function radarTargets() {
+  const targets = [{ x: VOLCANO.x, z: VOLCANO.z, kind: 'terrain' }];
+  if (ringState.group.visible) {
+    ringState.rings.forEach((r, i) => {
+      if (!r.passed) targets.push({ x: r.point.x, z: r.point.z, kind: i === ringState.nextIndex ? 'next' : 'ring' });
+    });
+  } else {
+    const o = objectivePoint();
+    if (o) targets.push({ x: o.x, z: o.z, kind: 'objective' });
+  }
+  return targets;
+}
+
 const camTarget = new THREE.Vector3();
 const desired = new THREE.Vector3();
 const lookPoint = new THREE.Vector3();
@@ -277,7 +292,7 @@ function frame(now) {
   updateContrails();
   updateWeather(weather, elapsed);
   updateCamera(dt);
-  updateHud(hud, flight, groundAt(flight.x, flight.z), mission, objectivePoint());
+  updateHud(hud, flight, groundAt(flight.x, flight.z), mission, objectivePoint(), radarTargets());
   renderer.render(scene, camera);
   if (shotName) {
     shotFrames++;

@@ -51,16 +51,30 @@ export function createHud(root) {
         <div class="hud-label">FUEL</div>
         <div class="hud-bar seg fuel"><div id="hud-fuel-fill"></div></div>
       </div>
+    </div>
+    <div id="hud-radar" class="hud-side">
+      <canvas id="hud-radar-scope" width="168" height="168"></canvas>
+      <div class="hud-side-title">RADAR · RNG 1.2 KM</div>
+    </div>
+    <div id="hud-stores" class="hud-side">
+      <div class="hud-side-title">STORES — PATROL FIT</div>
+      <div class="store-row"><span class="store-name">TRN RDS 20MM</span><span class="store-count">×240</span></div>
+      <div class="store-row"><span class="store-name">FLARES</span><span class="store-count">×24</span></div>
+      <div class="store-row"><span class="store-name">SMOKE MK</span><span class="store-count">×12</span></div>
+      <div class="store-row"><span class="store-name">PYLONS</span><span class="store-count">2 FIT</span></div>
+      <div id="hud-stores-status"><span class="store-led"></span><span id="hud-stores-status-text">STATUS · SAFE — TRAINING</span></div>
     </div>`;
   const el = {};
-  for (const id of ['hud-banner', 'hud-mission-chip', 'hud-timer', 'hud-rings', 'hud-fuel-fill', 'hud-fuel-text', 'hud-hull-fill', 'hud-thr-fill', 'hud-gear', 'hud-flaps', 'hud-cargo', 'badge-cargo', 'hud-warn', 'hud-objective', 'hud-objective-dist', 'hud-objective-arrow', 'hud-centre-msg']) {
+  for (const id of ['hud-banner', 'hud-mission-chip', 'hud-timer', 'hud-rings', 'hud-fuel-fill', 'hud-fuel-text', 'hud-hull-fill', 'hud-thr-fill', 'hud-gear', 'hud-flaps', 'hud-cargo', 'badge-cargo', 'hud-warn', 'hud-objective', 'hud-objective-dist', 'hud-objective-arrow', 'hud-centre-msg', 'hud-stores-status-text']) {
     el[id] = root.querySelector('#' + id);
   }
   el.attitude = root.querySelector('#hud-attitude');
   el.gaugeSpd = root.querySelector('#hud-gauge-spd');
   el.gaugeAlt = root.querySelector('#hud-gauge-alt');
   el.compass = root.querySelector('#hud-compass');
-  return { root, el };
+  el.radar = root.querySelector('#hud-radar-scope');
+  el.storeRows = [...root.querySelectorAll('.store-row')];
+  return { root, el, storesSel: -1 };
 }
 
 export function setHudBanner(hud, text) {
@@ -210,7 +224,136 @@ function drawCompass(canvas, hdg) {
   ctx.fillText('HDG °', cx, 92);
 }
 
-export function updateHud(hud, flight, groundY, mission, objective) {
+// ---- Radar scope -------------------------------------------------------------
+// Heading-up phosphor scope in the same segmented-glow language as the arc
+// gauges: dashed range rings, a rotating sweep, and blips that stay lit
+// briefly after the sweep passes them. Targets are world points tagged with a
+// kind: 'next' (gold), 'ring' (cyan), 'objective' (white) or 'terrain' (amber).
+const RADAR_RANGE = 1200; // metres shown at the bezel
+
+function drawRadar(canvas, flight, targets) {
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  const cx = w / 2, cy = h / 2, R = w / 2 - 5;
+  ctx.clearRect(0, 0, w, h);
+  const bg = ctx.createRadialGradient(cx, cy, 4, cx, cy, R);
+  bg.addColorStop(0, 'rgba(9,44,36,0.92)');
+  bg.addColorStop(1, 'rgba(3,16,15,0.94)');
+  ctx.fillStyle = bg;
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+  // Segmented range rings + cross, like the segmented bars and gauge ticks.
+  ctx.save();
+  ctx.strokeStyle = 'rgba(61,255,190,0.45)';
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([7, 5]);
+  for (const f of [1 / 3, 2 / 3]) {
+    ctx.beginPath(); ctx.arc(cx, cy, R * f, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.beginPath(); ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R); ctx.stroke();
+  ctx.setLineDash([]);
+  // Bezel with cardinal ticks.
+  ctx.strokeStyle = 'rgba(61,255,217,0.85)';
+  ctx.lineWidth = 2.2;
+  ctx.shadowColor = '#3dffd9'; ctx.shadowBlur = 5;
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+  ctx.shadowBlur = 0;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const major = i % 3 === 0;
+    ctx.strokeStyle = major ? '#3dffd9' : 'rgba(61,255,217,0.5)';
+    ctx.lineWidth = major ? 2.2 : 1.3;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.sin(a) * (R - (major ? 8 : 5)), cy - Math.cos(a) * (R - (major ? 8 : 5)));
+    ctx.lineTo(cx + Math.sin(a) * R, cy - Math.cos(a) * R);
+    ctx.stroke();
+  }
+  // Sweep: a bright leading edge with a fading phosphor wedge behind it.
+  const sweep = (flight.elapsed * 1.5) % (Math.PI * 2);
+  for (let i = 12; i >= 1; i--) {
+    const a0 = sweep - i * 0.055, a1 = sweep - (i - 1) * 0.055;
+    ctx.fillStyle = `rgba(57,231,140,${0.028 * (13 - i)})`;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, R - 2, a0 - Math.PI / 2, a1 - Math.PI / 2);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(160,255,205,0.95)';
+  ctx.lineWidth = 2;
+  ctx.shadowColor = '#39e75f'; ctx.shadowBlur = 7;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + Math.sin(sweep) * (R - 2), cy - Math.cos(sweep) * (R - 2));
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  // Blips, positioned relative to the aircraft heading (scope is heading-up).
+  const fx = -Math.sin(flight.heading), fz = -Math.cos(flight.heading);
+  const rx = Math.cos(flight.heading), rz = -Math.sin(flight.heading);
+  for (const t of targets || []) {
+    const dx = t.x - flight.x, dz = t.z - flight.z;
+    const fwd = dx * fx + dz * fz, right = dx * rx + dz * rz;
+    const dist = Math.hypot(fwd, right);
+    const bearing = Math.atan2(right, fwd);
+    const dPx = Math.min(dist, RADAR_RANGE) / RADAR_RANGE * (R - 6);
+    const bx = cx + Math.sin(bearing) * dPx, by = cy - Math.cos(bearing) * dPx;
+    // Phosphor persistence: brightest just after the sweep crosses the blip.
+    let delta = (sweep - bearing) % (Math.PI * 2);
+    if (delta < 0) delta += Math.PI * 2;
+    const persistence = Math.max(0.32, 1 - (delta / (Math.PI * 2)) * 0.75);
+    const edge = dist > RADAR_RANGE ? 0.55 : 1;
+    ctx.save();
+    ctx.globalAlpha = persistence * edge;
+    if (t.kind === 'next') {
+      ctx.fillStyle = '#ffcf3f'; ctx.shadowColor = '#ffcf3f'; ctx.shadowBlur = 9;
+      ctx.beginPath(); ctx.arc(bx, by, 4.4, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = '#ffcf3f'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(bx, by, 7.6, 0, Math.PI * 2); ctx.stroke();
+    } else if (t.kind === 'objective') {
+      ctx.fillStyle = '#eafcff'; ctx.shadowColor = '#eafcff'; ctx.shadowBlur = 7;
+      ctx.beginPath();
+      ctx.moveTo(bx, by - 5); ctx.lineTo(bx + 4.4, by); ctx.lineTo(bx, by + 5); ctx.lineTo(bx - 4.4, by);
+      ctx.closePath(); ctx.fill();
+    } else if (t.kind === 'terrain') {
+      ctx.fillStyle = '#ffb02e'; ctx.shadowColor = '#ffb02e'; ctx.shadowBlur = 6;
+      ctx.beginPath();
+      ctx.moveTo(bx, by - 4.6); ctx.lineTo(bx + 4.2, by + 3.4); ctx.lineTo(bx - 4.2, by + 3.4);
+      ctx.closePath(); ctx.fill();
+    } else {
+      ctx.fillStyle = '#2ee6c8'; ctx.shadowColor = '#2ee6c8'; ctx.shadowBlur = 7;
+      ctx.beginPath(); ctx.arc(bx, by, 3.1, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  // Ownship marker at the centre, nose up.
+  ctx.fillStyle = '#e8fbff';
+  ctx.shadowColor = '#e8fbff'; ctx.shadowBlur = 5;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 6.5); ctx.lineTo(cx + 4.6, cy + 5); ctx.lineTo(cx, cy + 2.4); ctx.lineTo(cx - 4.6, cy + 5);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+// ---- Stores panel --------------------------------------------------------------
+// A military stores readout for a patrol-rally fit: training rounds, flares,
+// smoke markers and pylons. Nothing here fires — it is a cockpit readout — but
+// the selected station cycles like a real stores page sequencing its checks.
+const STORE_CYCLE_SECONDS = 2.4;
+
+function updateStores(hud, flight) {
+  const rows = hud.el.storeRows;
+  if (!rows || !rows.length) return;
+  const sel = Math.floor(flight.elapsed / STORE_CYCLE_SECONDS) % rows.length;
+  if (sel !== hud.storesSel) {
+    hud.storesSel = sel;
+    rows.forEach((row, i) => row.classList.toggle('sel', i === sel));
+  }
+  hud.el['hud-stores-status-text'].textContent = flight.crashed
+    ? 'STATUS · —'
+    : 'STATUS · SAFE — TRAINING';
+}
+
+export function updateHud(hud, flight, groundY, mission, objective, targets) {
   const el = hud.el;
   const spd = Math.round(speedKnots(flight));
   const alt = Math.round(altitudeFeet(flight, groundY));
@@ -234,6 +377,8 @@ export function updateHud(hud, flight, groundY, mission, objective) {
   el['hud-cargo'].textContent = 'MED';
   el['hud-warn'].textContent = flight.crashed ? 'CRASHED' : flight.stalling ? 'STALL' : flight.fuel <= 0.01 ? 'FUEL EMPTY' : flight.fuel < 0.18 ? 'LOW FUEL' : '';
   drawAttitude(el.attitude, flight);
+  drawRadar(el.radar, flight, targets);
+  updateStores(hud, flight);
   updateObjectiveMarker(el, flight, objective);
 }
 
